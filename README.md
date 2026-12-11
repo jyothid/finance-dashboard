@@ -2,9 +2,9 @@
 
 A fast, mobile-friendly expense tracker that runs entirely in the browser: no server, no database, no sign-up.
 
-**Live demo:** _add your Netlify / GitHub Pages link here_
+**Live demo:** https://jyothi-finance-dashboard.netlify.app/
 
-![Screenshot](screenshot.png)
+![Finance dashboard in dark mode: monthly overview, budget pace chart, spending by category and category budgets](screen_shot.png)
 
 ## Features
 - **Monthly overview:** income, spending, balance and savings rate, each compared with last month

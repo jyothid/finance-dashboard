@@ -1,0 +1,1455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Personal Finance Dashboard</title>
+<script>try { if (localStorage.getItem('finance-theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
+<style>
+  /* Dark theme is the default. */
+  :root {
+    color-scheme: dark;
+    --bg: #0d1117; --surface: #161b22; --surface-2: #1c2230; --text: #e6edf3; --muted: #8b949e; --border: #283040;
+    --accent: #58a6ff; --accent-text: #0d1117; --accent-soft: rgba(88, 166, 255, .15);
+    --good: #3fb950; --warn: #d29922; --bad: #f85149; --track: #21262d;
+    --toast-bg: #e6edf3; --toast-text: #0d1117; --backdrop: rgba(1, 4, 9, .7);
+    --radius: 12px; --shadow: 0 1px 0 rgba(255, 255, 255, .03), 0 4px 16px rgba(0, 0, 0, .25);
+  }
+  /* Optional light theme, chosen with the toggle in the header. */
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f5f6f8; --surface: #ffffff; --surface-2: #f5f6f8; --text: #1a1d23; --muted: #5d6470; --border: #e1e4e9;
+    --accent: #2a64d6; --accent-text: #ffffff; --accent-soft: rgba(42, 100, 214, .12);
+    --good: #1c7f46; --warn: #a86a12; --bad: #c0392b; --track: #eceef2;
+    --toast-bg: #1a1d23; --toast-text: #ffffff; --backdrop: rgba(0, 0, 0, .45);
+    --shadow: 0 1px 2px rgba(16, 24, 40, .06);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  button, input, select { font: inherit; color: inherit; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 16px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Header */
+  header.top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  h1 { font-size: 1.35rem; margin: 0; letter-spacing: -.01em; }
+  .month-nav { display: flex; align-items: center; gap: 4px; }
+  .month-nav output { min-width: 9.5em; text-align: center; font-weight: 600; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    min-height: 38px; padding: 6px 14px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface); white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--muted); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+  .btn.icon { width: 38px; padding: 0; }
+  .btn.ghost { border-color: transparent; background: transparent; }
+  .btn.ghost:hover { background: var(--accent-soft); }
+  .btn.danger { color: var(--bad); }
+
+  /* Cards */
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+  .card h2 { font-size: 1rem; margin: 0 0 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .card h2 small { font-weight: 400; color: var(--muted); font-size: .85rem; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 12px; }
+  .kpi .label { color: var(--muted); font-size: .85rem; }
+  .kpi .value { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; margin: 2px 0; }
+  .delta { font-size: .8rem; color: var(--muted); }
+  .delta.good { color: var(--good); }
+  .delta.bad { color: var(--bad); }
+
+  .grid2 { display: grid; grid-template-columns: 1.6fr 1fr; gap: 12px; margin-bottom: 12px; }
+  .chart-box { width: 100%; min-height: 200px; }
+  #chart { display: block; width: 100%; overflow: visible; }
+  #chart text { fill: var(--muted); font-size: 11px; }
+  #chart .grid { stroke: var(--border); }
+  #chart .pace { stroke: var(--muted); stroke-dasharray: 2 4; opacity: .6; }
+  #chart .budget { stroke: var(--bad); stroke-dasharray: 6 4; stroke-width: 1.5; }
+  #chart .actual { stroke: var(--accent); stroke-width: 2.5; fill: none; stroke-linejoin: round; }
+  #chart .area { fill: var(--accent-soft); }
+  #chart .proj { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 5 5; fill: none; }
+  #chart .dot { fill: var(--accent); }
+  #chart text.lbl-budget { fill: var(--bad); }
+  #chart text.lbl-proj { fill: var(--text); font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: .8rem; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid var(--accent); vertical-align: middle; margin-right: 5px; }
+  .legend i.b { border-top: 2px dashed var(--bad); }
+  .legend i.p { border-top: 2px dashed var(--accent); }
+  .chart-note { margin: 8px 0 0; font-size: .9rem; }
+
+  .meters { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .meter-top { display: flex; justify-content: space-between; gap: 8px; font-size: .9rem; }
+  .meter-top span:last-child { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; margin: 4px 0 2px; }
+  .bar > span { display: block; height: 100%; border-radius: inherit; background: var(--good); }
+  .meter.warn .bar > span { background: var(--warn); }
+  .meter.bad .bar > span { background: var(--bad); }
+  .meter-status { font-size: .78rem; color: var(--muted); }
+  .meter.warn .meter-status { color: var(--warn); font-weight: 600; }
+  .meter.bad .meter-status { color: var(--bad); font-weight: 600; }
+
+  /* Transactions */
+  .tx-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .tx-tools input, .tx-tools select, dialog input, dialog select {
+    min-height: 38px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2);
+  }
+  .tx-tools input { flex: 1 1 180px; }
+  .tx-list { list-style: none; margin: 0; padding: 0; }
+  .tx { display: grid; grid-template-columns: 4.2em 1fr auto auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+  .tx:first-child { border-top: 0; }
+  .tx .date { color: var(--muted); font-size: .85rem; }
+  .tx .what { min-width: 0; }
+  .tx .note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tx .cat { font-size: .78rem; color: var(--muted); }
+  .tx .amt { font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+  .tx .amt.in { color: var(--good); }
+  .tx .row-actions { display: flex; }
+  .empty { color: var(--muted); text-align: center; padding: 24px 0; margin: 0; }
+
+  /* Interactive chart */
+  .chart-box { position: relative; }
+  #chart { cursor: crosshair; touch-action: pan-y; }
+  #chart:focus { outline: none; }
+  #chart:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; }
+  #chart .cursor { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 3 3; }
+  #chart .cursor-dot { fill: var(--surface); stroke: var(--accent); stroke-width: 2.5; }
+  #chart .day-sel { fill: var(--accent); opacity: .18; }
+  .tip {
+    position: absolute; top: 0; left: 0; pointer-events: none; z-index: 2; white-space: nowrap;
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px;
+    font-size: .8rem; color: var(--muted); box-shadow: 0 6px 20px rgba(0,0,0,.3);
+    transform: translate(-50%, calc(-100% - 12px)); opacity: 0; transition: opacity .12s;
+  }
+  .tip.show { opacity: 1; }
+  .tip strong { display: block; color: var(--text); font-size: .85rem; }
+  .tip b { color: var(--text); font-weight: 600; }
+  .hint { font-size: .75rem; color: var(--muted); margin: 4px 0 0; }
+  .col { display: grid; gap: 12px; align-content: start; min-width: 0; }
+
+  /* Clickable budget meters */
+  .meters { gap: 4px; }
+  .meter {
+    display: block; width: calc(100% + 16px); margin: 0 -8px; padding: 6px 8px; text-align: left; cursor: pointer;
+    background: none; border: 1px solid transparent; border-radius: 10px; color: inherit; font: inherit;
+    transition: background .15s, border-color .15s;
+  }
+  .meter:hover { background: var(--surface-2); }
+  .meter.active { border-color: var(--accent); background: var(--accent-soft); }
+  .meter-top, .meter-status, .bar { display: block; }
+  .meter-top { display: flex; }
+  .bar > span { transition: width .6s cubic-bezier(.2, .8, .2, 1); }
+  .swatch { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 7px; vertical-align: 0; }
+
+  /* Spending donut */
+  .mix { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+  #donut { width: 180px; height: 180px; flex: none; margin: 0 auto; }
+  #donut .slice { fill: none; stroke-width: 24; cursor: pointer; transition: stroke-width .15s, opacity .15s; }
+  #donut .slice:hover, #donut .slice.hot, #donut .slice.active { stroke-width: 32; }
+  #donut .slice.dim { opacity: .3; }
+  #donut .d-main { fill: var(--text); font-size: 19px; font-weight: 700; }
+  #donut .d-sub { fill: var(--muted); font-size: 11px; }
+  .mix-legend { list-style: none; margin: 0; padding: 0; flex: 1 1 200px; display: grid; gap: 2px; }
+  .mix-legend button {
+    display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; width: 100%;
+    background: none; border: 1px solid transparent; border-radius: 8px; padding: 4px 8px; cursor: pointer;
+    font-size: .85rem; text-align: left;
+  }
+  .mix-legend button:hover, .mix-legend button.hot { background: var(--surface-2); }
+  .mix-legend button.active { border-color: var(--accent); background: var(--accent-soft); }
+  .mix-legend .pct { color: var(--muted); font-size: .78rem; min-width: 3em; text-align: right; }
+  .mix-legend .swatch { margin: 0; }
+
+  /* Transaction filters */
+  .seg-btns { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg-btns button { border: 0; background: none; padding: 6px 12px; cursor: pointer; min-height: 36px; }
+  .seg-btns button + button { border-left: 1px solid var(--border); }
+  .seg-btns button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 10px; }
+  .chips:empty { display: none; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--accent); background: var(--accent-soft);
+    color: var(--text); border-radius: 99px; padding: 3px 10px; font-size: .8rem; cursor: pointer;
+  }
+  .chip.ghost { border-color: var(--border); background: none; color: var(--muted); }
+  .tx { transition: background .15s; border-radius: 6px; }
+  .tx:hover { background: var(--surface-2); }
+  .tx.flash { animation: flash 1.4s ease-out; }
+  @keyframes flash { from { background: var(--accent-soft); } to { background: transparent; } }
+
+  /* Savings goals */
+  .goals { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+  .goal { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: center; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); }
+  .goal.done { border-color: var(--good); }
+  .ring { width: 64px; height: 64px; }
+  .ring .track { fill: none; stroke: var(--track); stroke-width: 7; }
+  .ring .fill { fill: none; stroke: var(--accent); stroke-width: 7; stroke-linecap: round; transition: stroke-dashoffset .7s cubic-bezier(.2, .8, .2, 1); }
+  .goal.done .ring .fill { stroke: var(--good); }
+  .ring text { fill: var(--text); font-size: 15px; font-weight: 700; }
+  .goal-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .goal-sub { font-size: .8rem; color: var(--muted); }
+  .goal-actions { display: flex; gap: 4px; margin-top: 6px; align-items: center; }
+  .btn.small { min-height: 30px; padding: 2px 10px; font-size: .82rem; }
+  .btn.small.icon { width: 30px; padding: 0; }
+  .goals .empty { grid-column: 1 / -1; }
+
+  /* Confetti for completed goals */
+  .confetti { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 60; }
+  .confetti i { position: absolute; top: -16px; width: 8px; height: 14px; border-radius: 2px; animation: fall 1.9s ease-in forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(760deg); opacity: .7; } }
+
+  kbd { font: .75rem ui-monospace, monospace; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; }
+
+  /* Dialogs */
+  dialog {
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
+    padding: 20px; width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px);
+  }
+  dialog::backdrop { background: var(--backdrop); }
+  dialog h2 { margin: 0 0 14px; font-size: 1.1rem; }
+  .field { display: grid; gap: 4px; margin-bottom: 12px; }
+  .field label, .field legend { font-size: .85rem; color: var(--muted); }
+  .field input, .field select { width: 100%; }
+  fieldset.field { border: 0; padding: 0; margin: 0 0 12px; }
+  .seg { display: flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg label { flex: 1; text-align: center; padding: 8px; cursor: pointer; color: var(--text); font-size: .95rem; }
+  .seg input { position: absolute; opacity: 0; }
+  .seg input:checked + span { font-weight: 700; }
+  .seg label:has(input:checked) { background: var(--accent-soft); }
+  .seg label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  .error { color: var(--bad); font-size: .85rem; min-height: 1.2em; margin: 0; }
+  .budget-grid { display: grid; grid-template-columns: 1fr 9em; gap: 8px 12px; align-items: center; }
+  .budget-grid input { text-align: right; }
+
+  /* Toast */
+  #toast {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%) translateY(20px);
+    display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 24px);
+    background: var(--toast-bg); color: var(--toast-text); padding: 10px 14px; border-radius: 10px;
+    box-shadow: 0 6px 24px rgba(0,0,0,.25); opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s;
+  }
+  #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
+  #toast button { background: none; border: 0; color: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; padding: 4px; }
+
+  footer { color: var(--muted); font-size: .8rem; text-align: center; padding: 16px 0 8px; }
+
+  @media (max-width: 860px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .grid2 { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 480px) {
+    .wrap { padding: 12px; }
+    .kpi .value { font-size: 1.2rem; }
+    .actions .btn { flex: 1 1 auto; padding: 6px 10px; }
+    .actions { width: 100%; }
+    .tx { grid-template-columns: 3.6em 1fr auto; }
+    .tx .row-actions { grid-column: 2 / -1; justify-content: flex-end; margin-top: -6px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Finance Dashboard</h1>
+    <div class="month-nav" aria-label="Choose month">
+      <button class="btn icon ghost" id="prevMonth" aria-label="Previous month">‹</button>
+      <output id="monthLabel" aria-live="polite"></output>
+      <button class="btn icon ghost" id="nextMonth" aria-label="Next month">›</button>
+    </div>
+    <div class="actions">
+      <button class="btn primary" id="addBtn">+ Add transaction</button>
+      <button class="btn" id="budgetBtn">Budgets</button>
+      <button class="btn" id="importBtn">Import CSV</button>
+      <button class="btn" id="exportBtn">Export CSV</button>
+      <button class="btn icon" id="themeBtn"></button>
+      <input type="file" id="fileInput" accept=".csv,text/csv" hidden>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis" aria-label="Monthly overview">
+      <div class="card kpi"><div class="label">Income</div><div class="value" id="kIncome">–</div><div id="dIncome" class="delta"></div></div>
+      <div class="card kpi"><div class="label">Spending</div><div class="value" id="kSpend">–</div><div id="dSpend" class="delta"></div></div>
+      <div class="card kpi"><div class="label">Balance</div><div class="value" id="kBalance">–</div><div id="dBalance" class="delta"></div></div>
+      <div class="card kpi"><div class="label">Savings rate</div><div class="value" id="kRate">–</div><div id="dRate" class="delta"></div></div>
+    </section>
+
+    <div class="grid2">
+      <div class="col">
+      <section class="card" aria-labelledby="paceTitle">
+        <h2 id="paceTitle">Budget pace <small id="paceSub"></small></h2>
+        <div class="chart-box" id="chartBox">
+          <svg id="chart" tabindex="0" role="img" aria-label="Cumulative spending chart"></svg>
+          <div class="tip" id="tip" aria-hidden="true"></div>
+        </div>
+        <p class="sr-only" id="chartLive" aria-live="polite"></p>
+        <div class="legend" aria-hidden="true">
+          <span><i></i>Spent so far</span><span><i class="p"></i>Projection</span><span><i class="b"></i>Monthly budget</span>
+        </div>
+        <p class="chart-note" id="chartNote"></p>
+        <p class="hint">Hover or tap the chart to see each day. Click a day to list its transactions. Keyboard: focus the chart, then use <kbd>←</kbd> <kbd>→</kbd> and <kbd>Enter</kbd>.</p>
+      </section>
+
+      <section class="card" aria-labelledby="mixTitle">
+        <h2 id="mixTitle">Where the money went <small>Click a category to filter</small></h2>
+        <div class="mix">
+          <svg id="donut" viewBox="0 0 200 200" role="img" aria-label="Spending by category"></svg>
+          <ul class="mix-legend" id="mixLegend"></ul>
+        </div>
+      </section>
+      </div>
+
+      <section class="card" aria-labelledby="catTitle">
+        <h2 id="catTitle">Category budgets <small id="alertCount"></small></h2>
+        <p class="hint" style="margin:-8px 0 10px">Click a category to see its transactions.</p>
+        <ul class="meters" id="meters"></ul>
+      </section>
+    </div>
+
+    <section class="card" aria-labelledby="txTitle">
+      <h2 id="txTitle">Transactions <small id="txCount"></small></h2>
+      <div class="tx-tools">
+        <label class="sr-only" for="search">Search transactions</label>
+        <input type="search" id="search" placeholder="Search notes, categories, amounts…">
+        <label class="sr-only" for="catFilter">Filter by category</label>
+        <select id="catFilter"></select>
+        <div class="seg-btns" id="typeSeg" role="group" aria-label="Show">
+          <button type="button" data-type="" aria-pressed="true">All</button>
+          <button type="button" data-type="expense" aria-pressed="false">Expenses</button>
+          <button type="button" data-type="income" aria-pressed="false">Income</button>
+        </div>
+        <label class="sr-only" for="sortBy">Sort by</label>
+        <select id="sortBy">
+          <option value="new">Newest first</option>
+          <option value="old">Oldest first</option>
+          <option value="high">Highest amount</option>
+          <option value="low">Lowest amount</option>
+        </select>
+      </div>
+      <div class="chips" id="chips" aria-label="Active filters"></div>
+      <ul class="tx-list" id="txList"></ul>
+    </section>
+
+    <section class="card" aria-labelledby="goalTitle" style="margin-top:12px">
+      <h2 id="goalTitle">Savings goals <button class="btn small" id="addGoalBtn" type="button">+ New goal</button></h2>
+      <div class="goals" id="goals"></div>
+    </section>
+  </main>
+  <footer>Your data stays in this browser (localStorage). Export a CSV to back it up. Shortcuts: <kbd>N</kbd> new transaction · <kbd>/</kbd> search · <kbd>Esc</kbd> clear filters · <kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> change month</footer>
+</div>
+
+<!-- Add / edit transaction -->
+<dialog id="txDialog" aria-labelledby="txDialogTitle">
+  <form id="txForm" novalidate>
+    <h2 id="txDialogTitle">Add transaction</h2>
+    <fieldset class="field">
+      <legend>Type</legend>
+      <div class="seg">
+        <label><input type="radio" name="type" value="expense" checked><span>Expense</span></label>
+        <label><input type="radio" name="type" value="income"><span>Income</span></label>
+      </div>
+    </fieldset>
+    <div class="field"><label for="fAmount">Amount (₹)</label><input id="fAmount" name="amount" type="number" inputmode="decimal" min="0.01" step="0.01" required></div>
+    <div class="field"><label for="fCategory">Category</label><select id="fCategory" name="category"></select></div>
+    <div class="field"><label for="fDate">Date</label><input id="fDate" name="date" type="date" required></div>
+    <div class="field"><label for="fNote">Note</label><input id="fNote" name="note" type="text" maxlength="120" placeholder="Optional · start typing to reuse a past entry" list="noteList" autocomplete="off"><datalist id="noteList"></datalist></div>
+    <p class="error" id="txError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Budgets -->
+<dialog id="budgetDialog" aria-labelledby="budgetTitle">
+  <form id="budgetForm" novalidate>
+    <h2 id="budgetTitle">Monthly budgets</h2>
+    <div class="budget-grid" id="budgetFields"></div>
+    <p class="error" id="budgetError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save budgets</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Savings goal -->
+<dialog id="goalDialog" aria-labelledby="goalDialogTitle">
+  <form id="goalForm" novalidate>
+    <h2 id="goalDialogTitle">New savings goal</h2>
+    <div class="field"><label for="gName">Goal</label><input id="gName" type="text" maxlength="40" placeholder="e.g. Emergency fund" required></div>
+    <div class="field"><label for="gTarget">Target amount (₹)</label><input id="gTarget" type="number" min="1" step="1" inputmode="numeric" required></div>
+    <div class="field"><label for="gSaved">Already saved (₹)</label><input id="gSaved" type="number" min="0" step="1" inputmode="numeric" value="0"></div>
+    <p class="error" id="goalError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn primary">Save goal</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Add / withdraw money for a goal -->
+<dialog id="moneyDialog" aria-labelledby="moneyTitle">
+  <form id="moneyForm" novalidate>
+    <h2 id="moneyTitle">Update goal</h2>
+    <div class="field"><label for="mAmount">Amount (₹)</label><input id="mAmount" type="number" min="1" step="1" inputmode="numeric" required></div>
+    <div class="chips" id="quickAmounts" style="margin:0 0 8px"></div>
+    <p class="error" id="moneyError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="submit" class="btn" value="withdraw">Withdraw</button>
+      <button type="submit" class="btn primary" value="add">Add money</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"><span id="toastMsg"></span><button id="toastAction" hidden></button></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---------- Constants & helpers ----------
+  const STORE_KEY = 'finance-dashboard-v1';
+  const EXPENSE_CATS = ['Food', 'Rent', 'Transport', 'Shopping', 'Utilities', 'Entertainment', 'Health', 'Other'];
+  const INCOME_CATS = ['Salary', 'Freelance', 'Other income'];
+  // Paid once a month: counted as-is in the month-end projection instead of extrapolated.
+  const FIXED_CATS = ['Rent'];
+  const CAT_COLORS = {
+    Food: '#58a6ff', Rent: '#a371f7', Transport: '#39c5cf', Shopping: '#f778ba', Utilities: '#e3b341',
+    Entertainment: '#ff9b5c', Health: '#56d364', Other: '#8b949e',
+  };
+  const catColor = (c) => CAT_COLORS[c] || '#8b949e';
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DEFAULT_BUDGETS = { Food: 9000, Rent: 20000, Transport: 3000, Shopping: 5000, Utilities: 3500, Entertainment: 2500, Health: 2000, Other: 2000 };
+
+  const $ = (sel) => document.querySelector(sel);
+  const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+  const inrCompact = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', notation: 'compact', minimumFractionDigits: 0, maximumFractionDigits: 1 });
+  const fmt = (n) => inr.format(Math.round(n));
+  const pad = (n) => String(n).padStart(2, '0');
+  const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const monthKey = (y, m) => `${y}-${pad(m + 1)}`;
+  const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const isISODate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(new Date(s + 'T00:00:00'));
+  const round2 = (n) => Math.round(n * 100) / 100;
+
+  // ---------- State ----------
+  let state = load();
+  const today = new Date();
+  const view = { y: today.getFullYear(), m: today.getMonth() };
+  const filter = { q: '', cat: '', type: '', day: null, sort: 'new' };
+  let cur = null;        // stats for the month on screen
+  let chartGeo = null;   // chart geometry, used by the hover/keyboard cursor
+  let cursorDay = null;  // day highlighted by the chart cursor
+  const lastWidths = {}, lastOffsets = {}; // animate bars/rings from their previous value
+  let editingId = null;
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORE_KEY);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s && Array.isArray(s.transactions)) {
+          return {
+            transactions: s.transactions.filter(validTx),
+            budgets: { ...DEFAULT_BUDGETS, ...(s.budgets || {}) },
+            goals: Array.isArray(s.goals) ? s.goals.filter(validGoal) : defaultGoals(),
+          };
+        }
+      }
+    } catch (e) { /* corrupt or blocked storage: fall through to demo data */ }
+    return { transactions: seed(), budgets: { ...DEFAULT_BUDGETS }, goals: defaultGoals() };
+  }
+
+  function validGoal(g) {
+    return g && typeof g.id === 'string' && typeof g.name === 'string' && g.target > 0 && g.saved >= 0;
+  }
+  function defaultGoals() {
+    return [
+      { id: uid(), name: 'Emergency fund', target: 150000, saved: 62000 },
+      { id: uid(), name: 'Goa trip', target: 40000, saved: 31500 },
+    ];
+  }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); }
+    catch (e) { toast('Could not save: browser storage is full or blocked.'); }
+  }
+
+  function validTx(t) {
+    return t && typeof t.id === 'string' && (t.type === 'income' || t.type === 'expense') &&
+      typeof t.amount === 'number' && t.amount > 0 && isFinite(t.amount) &&
+      typeof t.category === 'string' && isISODate(t.date);
+  }
+
+  // Demo data for the first visit: last month in full, this month up to today.
+  function seed() {
+    const out = [];
+    const t = new Date();
+    for (let back = 1; back >= 0; back--) {
+      const first = new Date(t.getFullYear(), t.getMonth() - back, 1);
+      const Y = first.getFullYear(), M = first.getMonth();
+      const last = back ? daysIn(Y, M) : t.getDate();
+      const add = (d, type, category, amount, note) => {
+        if (d <= last) out.push({ id: uid(), type, category, amount, date: toISO(new Date(Y, M, d)), note });
+      };
+      add(1, 'income', 'Salary', 85000, 'Monthly salary');
+      add(1, 'expense', 'Rent', 20000, 'Apartment rent');
+      const items = [
+        [2, 'Food', 2340, 'Groceries'], [3, 'Transport', 500, 'Metro recharge'], [5, 'Utilities', 1450, 'Electricity bill'],
+        [6, 'Food', 680, 'Dinner out'], [8, 'Entertainment', 649, 'Streaming subscription'], [9, 'Shopping', 1899, 'Running shoes'],
+        [11, 'Food', 2105, 'Groceries'], [12, 'Health', 850, 'Pharmacy'], [14, 'Transport', 420, 'Cab rides'],
+        [15, 'Utilities', 799, 'Mobile + internet'], [17, 'Food', 540, 'Lunch with team'], [18, 'Shopping', 1250, 'Kitchen items'],
+        [20, 'Entertainment', 900, 'Movie night'], [21, 'Food', 2480, 'Groceries'], [23, 'Transport', 650, 'Fuel'],
+        [25, 'Other', 1200, 'Gift'], [27, 'Food', 760, 'Takeaway'], [28, 'Shopping', 2200, 'Clothes'],
+      ];
+      for (const [d, c, a, n] of items) add(d, 'expense', c, back ? a + 115 : a, n);
+      add(16, 'income', 'Freelance', back ? 12000 : 15000, 'Design project');
+    }
+    return out;
+  }
+
+  // ---------- Calculations ----------
+  function txInMonth(y, m) {
+    const k = monthKey(y, m);
+    return state.transactions.filter((t) => t.date.slice(0, 7) === k);
+  }
+
+  function stats(y, m) {
+    const tx = txInMonth(y, m);
+    let inc = 0, exp = 0;
+    const byCat = {};
+    for (const t of tx) {
+      if (t.type === 'income') inc += t.amount;
+      else { exp += t.amount; byCat[t.category] = (byCat[t.category] || 0) + t.amount; }
+    }
+    return { tx, inc, exp, bal: inc - exp, rate: inc > 0 ? (inc - exp) / inc : null, byCat };
+  }
+
+  const totalBudget = () => EXPENSE_CATS.reduce((a, c) => a + (Number(state.budgets[c]) || 0), 0);
+
+  // ---------- Rendering ----------
+  function render() {
+    const focusKey = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.key : null;
+    const s = stats(view.y, view.m);
+    cur = s;
+    const pm = new Date(view.y, view.m - 1, 1);
+    const p = stats(pm.getFullYear(), pm.getMonth());
+    $('#monthLabel').textContent = new Date(view.y, view.m, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+    renderKpis(s, p);
+    renderMeters(s);
+    renderDonut(s);
+    renderChart();
+    renderTransactions(s);
+    renderGoals();
+    // Re-rendering replaces buttons; keep keyboard focus where it was.
+    if (focusKey) {
+      const el = document.querySelector(`[data-key="${CSS.escape(focusKey)}"]`);
+      if (el) el.focus();
+    }
+  }
+
+  // Re-render only what depends on the filters.
+  function renderFiltered() { render(); }
+
+  // Animate a number from its previous value to the new one.
+  function countTo(el, to, format) {
+    const from = typeof el._v === 'number' ? el._v : 0;
+    el._v = to;
+    cancelAnimationFrame(el._raf);
+    if (reduceMotion || from === to) { el.textContent = format(to); return; }
+    const start = performance.now(), dur = 550;
+    const step = (now) => {
+      const k = Math.min(1, (now - start) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = format(from + (to - from) * e);
+      if (k < 1) el._raf = requestAnimationFrame(step);
+    };
+    el._raf = requestAnimationFrame(step);
+  }
+
+  function delta(cur, prev, hasPrev, { goodWhenUp = true, pct = false } = {}) {
+    if (!hasPrev || cur == null || prev == null) return ['', 'No data for last month'];
+    const diff = cur - prev;
+    if (Math.abs(diff) < (pct ? 0.0005 : 0.5)) return ['', 'Same as last month'];
+    const up = diff > 0;
+    const amount = pct ? `${(Math.abs(diff) * 100).toFixed(1)} pts` : fmt(Math.abs(diff));
+    return [up === goodWhenUp ? 'good' : 'bad', `${up ? '▲' : '▼'} ${amount} vs last month`];
+  }
+
+  function setDelta(id, [cls, text]) {
+    const el = $(id);
+    el.className = 'delta ' + cls;
+    el.textContent = text;
+  }
+
+  function renderKpis(s, p) {
+    const hasPrev = p.tx.length > 0;
+    countTo($('#kIncome'), s.inc, fmt);
+    countTo($('#kSpend'), s.exp, fmt);
+    countTo($('#kBalance'), s.bal, fmt);
+    if (s.rate == null) { $('#kRate')._v = 0; $('#kRate').textContent = '–'; }
+    else countTo($('#kRate'), s.rate * 100, (v) => `${Math.round(v)}%`);
+    setDelta('#dIncome', delta(s.inc, p.inc, hasPrev));
+    setDelta('#dSpend', delta(s.exp, p.exp, hasPrev, { goodWhenUp: false }));
+    setDelta('#dBalance', delta(s.bal, p.bal, hasPrev));
+    setDelta('#dRate', delta(s.rate, p.rate, hasPrev, { pct: true }));
+  }
+
+  function meterInfo(spent, budget) {
+    const r = budget > 0 ? spent / budget : (spent > 0 ? Infinity : 0);
+    const level = r >= 1 ? 'bad' : r >= 0.8 ? 'warn' : 'good';
+    let status;
+    if (budget <= 0) status = 'No budget set';
+    else if (spent > budget) status = `⚠ Over budget by ${fmt(spent - budget)}`;
+    else if (r >= 1) status = '⚠ 100% used · nothing left';
+    else if (r >= 0.8) status = `⚠ ${Math.round(r * 100)}% used · ${fmt(budget - spent)} left`;
+    else status = `${fmt(budget - spent)} left`;
+    return { r, level, status };
+  }
+
+  function renderMeters(s) {
+    const cats = EXPENSE_CATS.filter((c) => (state.budgets[c] || 0) > 0 || (s.byCat[c] || 0) > 0);
+    const extra = Object.keys(s.byCat).filter((c) => !EXPENSE_CATS.includes(c));
+    let alerts = 0;
+    const html = [...cats, ...extra].map((c) => {
+      const spent = s.byCat[c] || 0, budget = Number(state.budgets[c]) || 0;
+      const { r, level, status } = meterInfo(spent, budget);
+      if (budget > 0 && r >= 0.8) alerts++;
+      const width = Math.min(100, r === Infinity ? 100 : r * 100);
+      const active = filter.cat === c;
+      const prevWidth = lastWidths[c];
+      lastWidths[c] = width;
+      return `<li><button type="button" class="meter ${budget > 0 ? level : ''}${active ? ' active' : ''}" data-cat="${esc(c)}" data-key="meter-${esc(c)}" aria-pressed="${active}">
+        <span class="meter-top"><span><i class="swatch" style="background:${catColor(c)}"></i>${esc(c)}</span><span>${fmt(spent)} / ${budget ? fmt(budget) : '—'}</span></span>
+        <span class="bar"><span data-w="${width}" style="width:${reduceMotion ? width : (prevWidth ?? 0)}%"></span></span>
+        <span class="meter-status">${status}</span></button></li>`;
+    }).join('');
+    $('#meters').innerHTML = html || '<li class="empty">Set budgets to track categories.</li>';
+    $('#alertCount').textContent = alerts ? `${alerts} alert${alerts > 1 ? 's' : ''}` : '';
+    // Grow the bars in on the next frame so the width change animates.
+    requestAnimationFrame(() => document.querySelectorAll('#meters .bar > span').forEach((b) => { b.style.width = b.dataset.w + '%'; }));
+  }
+
+  function renderDonut(s) {
+    const svg = $('#donut');
+    const entries = Object.entries(s.byCat).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    if (!entries.length) {
+      svg.innerHTML = '<circle cx="100" cy="100" r="70" fill="none" stroke="var(--track)" stroke-width="24"/><text class="d-sub" x="100" y="104" text-anchor="middle">No spending yet</text>';
+      $('#mixLegend').innerHTML = '';
+      return;
+    }
+    const r = 70, C = 2 * Math.PI * r, gap = entries.length > 1 ? 2.5 : 0;
+    let acc = 0;
+    const slices = entries.map(([c, v]) => {
+      const len = (v / s.exp) * C;
+      const cls = filter.cat === c ? ' active' : filter.cat ? ' dim' : '';
+      const el = `<circle class="slice${cls}" data-cat="${esc(c)}" cx="100" cy="100" r="${r}" stroke="${catColor(c)}" stroke-dasharray="${Math.max(0.5, len - gap)} ${C}" stroke-dashoffset="${-acc}"><title>${esc(c)}: ${fmt(v)}</title></circle>`;
+      acc += len;
+      return el;
+    }).join('');
+    svg.innerHTML = `<g transform="rotate(-90 100 100)">${slices}</g>
+      <text class="d-main" id="dMain" x="100" y="102" text-anchor="middle"></text>
+      <text class="d-sub" id="dSub" x="100" y="122" text-anchor="middle"></text>`;
+    $('#mixLegend').innerHTML = entries.map(([c, v]) => {
+      const active = filter.cat === c;
+      return `<li><button type="button" data-cat="${esc(c)}" data-key="mix-${esc(c)}" class="${active ? 'active' : ''}" aria-pressed="${active}">
+        <i class="swatch" style="background:${catColor(c)}"></i><span>${esc(c)}</span><span>${fmt(v)}</span><span class="pct">${Math.round((v / s.exp) * 100)}%</span></button></li>`;
+    }).join('');
+    setDonutCenter(filter.cat && s.byCat[filter.cat] ? filter.cat : null);
+  }
+
+  function setDonutCenter(c) {
+    if (!cur || !$('#dMain')) return;
+    const v = c ? cur.byCat[c] || 0 : cur.exp;
+    $('#dMain').textContent = fmt(v);
+    $('#dSub').textContent = c ? `${c} · ${Math.round((v / cur.exp) * 100)}%` : 'Total spent';
+  }
+
+  function hotCategory(c) {
+    document.querySelectorAll('#donut .slice, #mixLegend button').forEach((el) => el.classList.toggle('hot', !!c && el.dataset.cat === c));
+    setDonutCenter(c || (filter.cat && cur && cur.byCat[filter.cat] ? filter.cat : null));
+  }
+
+  function niceStep(raw) {
+    const p = Math.pow(10, Math.floor(Math.log10(raw)));
+    const f = raw / p;
+    return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
+  }
+
+  function renderChart() {
+    const svg = $('#chart');
+    const W = Math.max(260, Math.floor($('#chartBox').clientWidth));
+    const H = W < 480 ? 200 : 280;
+    const P = { l: 52, r: 14, t: 14, b: 24 };
+    const iw = W - P.l - P.r, ih = H - P.t - P.b;
+
+    const now = new Date();
+    const { y, m } = view;
+    const dim = daysIn(y, m);
+    const isCurrent = y === now.getFullYear() && m === now.getMonth();
+    const isFuture = new Date(y, m, 1) > now;
+    const lastDay = isCurrent ? now.getDate() : isFuture ? 0 : dim;
+
+    const daily = new Array(dim + 1).fill(0);
+    let fixedToDate = 0;
+    for (const t of txInMonth(y, m)) {
+      if (t.type !== 'expense') continue;
+      const d = Number(t.date.slice(8, 10));
+      daily[d] += t.amount;
+      if (d <= lastDay && FIXED_CATS.includes(t.category)) fixedToDate += t.amount;
+    }
+    const cum = [0];
+    for (let d = 1; d <= dim; d++) cum[d] = cum[d - 1] + daily[d];
+
+    const budget = totalBudget();
+    const spentToDate = lastDay ? cum[lastDay] : 0;
+    // Variable spending is extrapolated at its daily average; fixed costs (rent) are not.
+    const projected = isCurrent && lastDay > 0 ? fixedToDate + ((spentToDate - fixedToDate) / lastDay) * dim : null;
+    const top = Math.max(budget, spentToDate, projected || 0, cum[dim], 1000) * 1.08;
+    const step = niceStep(top / 4);
+    const yMax = Math.ceil(top / step) * step;
+
+    const x = (d) => P.l + (d / dim) * iw;
+    const yy = (v) => P.t + ih - (v / yMax) * ih;
+    const parts = [];
+
+    for (let v = 0; v <= yMax + 1e-6; v += step) {
+      parts.push(`<line class="grid" x1="${P.l}" x2="${W - P.r}" y1="${yy(v)}" y2="${yy(v)}"/>`);
+      parts.push(`<text x="${P.l - 6}" y="${yy(v) + 4}" text-anchor="end">${esc(inrCompact.format(v))}</text>`);
+    }
+    const ticks = [1, 8, 15, 22, dim];
+    for (const d of ticks) parts.push(`<text x="${x(d)}" y="${H - 6}" text-anchor="middle">${d}</text>`);
+
+    if (budget > 0) {
+      parts.push(`<line class="pace" x1="${x(0)}" y1="${yy(0)}" x2="${x(dim)}" y2="${yy(budget)}"/>`);
+      parts.push(`<line class="budget" x1="${P.l}" x2="${W - P.r}" y1="${yy(budget)}" y2="${yy(budget)}"/>`);
+      parts.push(`<text class="lbl-budget" x="${P.l + 4}" y="${yy(budget) - 5}">Budget ${esc(fmt(budget))}</text>`);
+    }
+
+    if (lastDay > 0) {
+      let line = `M${x(0)},${yy(0)}`;
+      for (let d = 1; d <= lastDay; d++) line += ` L${x(d)},${yy(cum[d])}`;
+      parts.push(`<path class="area" d="${line} L${x(lastDay)},${yy(0)} Z"/>`);
+      parts.push(`<path class="actual" d="${line}"/>`);
+      parts.push(`<circle class="dot" cx="${x(lastDay)}" cy="${yy(spentToDate)}" r="4"><title>Spent ${esc(fmt(spentToDate))} by day ${lastDay}</title></circle>`);
+    }
+
+    if (projected != null && lastDay < dim) {
+      parts.push(`<path class="proj" d="M${x(lastDay)},${yy(spentToDate)} L${x(dim)},${yy(projected)}"/>`);
+      parts.push(`<circle class="dot" cx="${x(dim)}" cy="${yy(projected)}" r="3.5"><title>Projected ${esc(fmt(projected))}</title></circle>`);
+      const ly = yy(projected) + (projected > budget ? -8 : 16);
+      parts.push(`<text class="lbl-proj" x="${x(dim) - 6}" y="${Math.max(P.t + 10, Math.min(H - P.b - 4, ly))}" text-anchor="end">${esc(fmt(projected))}</text>`);
+    }
+
+    // Highlight the day picked as a filter
+    if (filter.day && filter.day <= dim) {
+      const bw = Math.max(4, iw / dim);
+      parts.push(`<rect class="day-sel" x="${x(filter.day) - bw / 2}" y="${P.t}" width="${bw}" height="${ih}" rx="3"/>`);
+    }
+    parts.push('<g id="cursorG" style="display:none"><line class="cursor" id="cursorLine"/><circle class="cursor-dot" id="cursorDot" r="5"/></g>');
+
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('height', H);
+    svg.innerHTML = parts.join('');
+    const perDay = lastDay > 0 ? (spentToDate - fixedToDate) / lastDay : 0;
+    chartGeo = { W, H, P, ih, dim, lastDay, isCurrent, daily, cum, budget, spentToDate, perDay, x, yy };
+    if (cursorDay != null) showCursor(Math.min(cursorDay, dim), false);
+
+    // Text summary (also the chart's accessible description)
+    let note;
+    if (isFuture) note = 'This month has not started yet.';
+    else if (isCurrent) {
+      if (budget > 0) {
+        const diff = projected - budget;
+        note = `At this pace you'll spend about <strong>${fmt(projected)}</strong> by month end, ` +
+          (diff > 0 ? `<strong style="color:var(--bad)">${fmt(diff)} over</strong> budget.` : `<strong style="color:var(--good)">${fmt(-diff)} under</strong> budget.`);
+      } else note = `Projected month-end spend: <strong>${fmt(projected)}</strong>.`;
+    } else {
+      const diff = cum[dim] - budget;
+      note = budget > 0
+        ? `Month total ${fmt(cum[dim])}: ` + (diff > 0 ? `<strong style="color:var(--bad)">${fmt(diff)} over</strong> budget.` : `<strong style="color:var(--good)">${fmt(-diff)} under</strong> budget.`)
+        : `Month total ${fmt(cum[dim])}.`;
+    }
+    $('#chartNote').innerHTML = note;
+    svg.setAttribute('aria-label', 'Cumulative spending chart. ' + $('#chartNote').textContent);
+    $('#paceSub').textContent = isCurrent ? `Day ${lastDay} of ${dim}` : '';
+  }
+
+  // ---------- Chart cursor & tooltip ----------
+  function valueAt(d) {
+    const g = chartGeo;
+    if (d <= g.lastDay) return { v: g.cum[d], projected: false };
+    if (g.isCurrent) return { v: g.spentToDate + g.perDay * (d - g.lastDay), projected: true };
+    return null; // future month: no data
+  }
+
+  function showCursor(d, announce) {
+    const g = chartGeo;
+    if (!g) return;
+    d = Math.max(1, Math.min(g.dim, d));
+    cursorDay = d;
+    const at = valueAt(d);
+    const date = new Date(view.y, view.m, d).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+    const pace = g.budget > 0 ? (g.budget / g.dim) * d : null;
+    let html = `<strong>${date}</strong>`;
+    if (!at) html += 'No data yet';
+    else if (at.projected) html += `Projected total <b>${fmt(at.v)}</b>`;
+    else {
+      html += `Spent that day <b>${fmt(g.daily[d])}</b><br>Total so far <b>${fmt(at.v)}</b>`;
+      if (pace != null) {
+        const diff = at.v - pace;
+        html += `<br><span style="color:var(--${diff > 0 ? 'bad' : 'good'})">${fmt(Math.abs(diff))} ${diff > 0 ? 'ahead of' : 'behind'} budget pace</span>`;
+      }
+    }
+    const cg = $('#cursorG');
+    if (!cg) return;
+    const cx = g.x(d), cy = at ? g.yy(at.v) : g.P.t + g.ih;
+    cg.style.display = '';
+    $('#cursorLine').setAttribute('x1', cx); $('#cursorLine').setAttribute('x2', cx);
+    $('#cursorLine').setAttribute('y1', g.P.t); $('#cursorLine').setAttribute('y2', g.P.t + g.ih);
+    $('#cursorDot').setAttribute('cx', cx); $('#cursorDot').setAttribute('cy', cy);
+    $('#cursorDot').style.display = at ? '' : 'none';
+
+    // Position the tooltip in CSS pixels, clamped inside the chart box.
+    const tip = $('#tip'), box = $('#chartBox');
+    tip.innerHTML = html;
+    const scale = box.clientWidth / g.W;
+    const half = tip.offsetWidth / 2;
+    const left = Math.max(half, Math.min(box.clientWidth - half, cx * scale));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${Math.max(tip.offsetHeight + 12, cy * scale)}px`;
+    tip.classList.add('show');
+    if (announce) $('#chartLive').textContent = tip.textContent;
+  }
+
+  function hideCursor() {
+    cursorDay = null;
+    const cg = $('#cursorG');
+    if (cg) cg.style.display = 'none';
+    $('#tip').classList.remove('show');
+  }
+
+  function dayFromEvent(e) {
+    const g = chartGeo, rect = $('#chart').getBoundingClientRect();
+    const px = ((e.clientX - rect.left) / rect.width) * g.W;
+    return Math.round(((px - g.P.l) / (g.W - g.P.l - g.P.r)) * g.dim);
+  }
+
+  function toggleDay(d) {
+    if (!chartGeo || !d) return;
+    filter.day = filter.day === d ? null : d;
+    renderFiltered();
+    if (filter.day) {
+      const n = cur.tx.filter((t) => t.date === `${monthKey(view.y, view.m)}-${pad(d)}`).length;
+      toast(n ? `Showing ${n} transaction${n > 1 ? 's' : ''} from day ${d}.` : `No transactions on day ${d}.`, n ? 'View' : null,
+        () => $('#txTitle').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth' }));
+    }
+  }
+
+  const chartEl = $('#chart');
+  chartEl.addEventListener('pointermove', (e) => { if (chartGeo) showCursor(dayFromEvent(e), false); });
+  chartEl.addEventListener('pointerdown', (e) => { if (chartGeo) showCursor(dayFromEvent(e), false); });
+  chartEl.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') hideCursor(); });
+  chartEl.addEventListener('click', (e) => { if (chartGeo) toggleDay(Math.max(1, Math.min(chartGeo.dim, dayFromEvent(e)))); });
+  chartEl.addEventListener('blur', hideCursor);
+  chartEl.addEventListener('keydown', (e) => {
+    if (!chartGeo) return;
+    const start = cursorDay || (chartGeo.lastDay || 1);
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      showCursor(cursorDay == null ? start : start + (e.key === 'ArrowRight' ? 1 : -1), true);
+    } else if (e.key === 'Home' || e.key === 'End') {
+      e.preventDefault();
+      showCursor(e.key === 'Home' ? 1 : chartGeo.dim, true);
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggleDay(cursorDay || start);
+    } else if (e.key === 'Escape') hideCursor();
+  });
+
+  // ---------- Transactions ----------
+  function filteredTx(s) {
+    const q = filter.q.trim().toLowerCase();
+    const dayKey = filter.day ? `${monthKey(view.y, view.m)}-${pad(filter.day)}` : null;
+    const sorters = {
+      new: (a, b) => b.date.localeCompare(a.date) || (b.id > a.id ? 1 : -1),
+      old: (a, b) => a.date.localeCompare(b.date) || (a.id > b.id ? 1 : -1),
+      high: (a, b) => b.amount - a.amount,
+      low: (a, b) => a.amount - b.amount,
+    };
+    return s.tx.filter((t) =>
+      (!filter.cat || t.category === filter.cat) &&
+      (!filter.type || t.type === filter.type) &&
+      (!dayKey || t.date === dayKey) &&
+      (!q || `${t.note || ''} ${t.category} ${t.amount}`.toLowerCase().includes(q))
+    ).sort(sorters[filter.sort] || sorters.new);
+  }
+
+  function renderChips() {
+    const chips = [];
+    if (filter.cat) chips.push(['cat', filter.cat]);
+    if (filter.day) chips.push(['day', new Date(view.y, view.m, filter.day).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })]);
+    if (filter.type) chips.push(['type', filter.type === 'income' ? 'Income only' : 'Expenses only']);
+    if (filter.q.trim()) chips.push(['q', `“${filter.q.trim()}”`]);
+    $('#chips').innerHTML = chips.map(([k, l]) =>
+      `<button type="button" class="chip" data-clear="${k}" data-key="chip-${k}" aria-label="Remove filter: ${esc(l)}">${esc(l)} <span aria-hidden="true">✕</span></button>`
+    ).join('') + (chips.length > 1 ? '<button type="button" class="chip ghost" data-clear="all" data-key="chip-all">Clear all</button>' : '');
+  }
+
+  function syncControls() {
+    $('#search').value = filter.q;
+    $('#catFilter').value = filter.cat;
+    $('#sortBy').value = filter.sort;
+    document.querySelectorAll('#typeSeg button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.type === filter.type)));
+  }
+
+  function clearFilter(k) {
+    if (k === 'all') { filter.q = ''; filter.cat = ''; filter.type = ''; filter.day = null; }
+    else if (k === 'q') filter.q = '';
+    else if (k === 'day') filter.day = null;
+    else filter[k] = '';
+    syncControls();
+    renderFiltered();
+  }
+
+  function toggleCategory(c) {
+    filter.cat = filter.cat === c ? '' : c;
+    syncControls();
+    renderFiltered();
+  }
+
+  function renderTransactions(s) {
+    const list = filteredTx(s);
+    renderChips();
+    const spent = list.reduce((a, t) => a + (t.type === 'expense' ? t.amount : 0), 0);
+    const earned = list.reduce((a, t) => a + (t.type === 'income' ? t.amount : 0), 0);
+    const totals = [spent && `${fmt(spent)} spent`, earned && `${fmt(earned)} earned`].filter(Boolean).join(' · ');
+    $('#txCount').textContent = `${list.length} of ${s.tx.length}${totals ? ' · ' + totals : ''}`;
+    if (!list.length) {
+      $('#txList').innerHTML = `<li class="empty">${s.tx.length ? 'No transactions match these filters.' : 'No transactions this month yet. Press <kbd>N</kbd> to add one.'}</li>`;
+      return;
+    }
+    $('#txList').innerHTML = list.map((t) => {
+      const [Y, M, D] = t.date.split('-').map(Number);
+      const date = new Date(Y, M - 1, D).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+      const label = esc(t.note || t.category);
+      return `<li class="tx" data-id="${esc(t.id)}">
+        <span class="date">${date}</span>
+        <div class="what"><div class="note">${label}</div><div class="cat"><i class="swatch" style="background:${t.type === 'income' ? 'var(--good)' : catColor(t.category)}"></i>${esc(t.category)}</div></div>
+        <span class="amt ${t.type === 'income' ? 'in' : ''}">${t.type === 'income' ? '+' : '−'}${fmt(t.amount)}</span>
+        <div class="row-actions">
+          <button class="btn ghost icon" data-copy="${esc(t.id)}" data-key="copy-${esc(t.id)}" aria-label="Repeat ${label}" title="Repeat (add again)">⧉</button>
+          <button class="btn ghost icon" data-edit="${esc(t.id)}" data-key="edit-${esc(t.id)}" aria-label="Edit ${label}" title="Edit">✎</button>
+          <button class="btn ghost icon danger" data-del="${esc(t.id)}" aria-label="Delete ${label}" title="Delete">🗑</button>
+        </div></li>`;
+    }).join('');
+  }
+
+  // ---------- Savings goals ----------
+  function renderGoals() {
+    const C = 2 * Math.PI * 26;
+    $('#goals').innerHTML = state.goals.length ? state.goals.map((g) => {
+      const r = Math.min(1, g.saved / g.target), done = g.saved >= g.target;
+      const name = esc(g.name);
+      const off = C * (1 - r), prevOff = lastOffsets[g.id] ?? C;
+      lastOffsets[g.id] = off;
+      return `<div class="goal${done ? ' done' : ''}">
+        <svg class="ring" viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="track" cx="32" cy="32" r="26"/>
+          <circle class="fill" cx="32" cy="32" r="26" stroke-dasharray="${C}" stroke-dashoffset="${reduceMotion ? off : prevOff}" data-off="${off}" transform="rotate(-90 32 32)"/>
+          <text x="32" y="37" text-anchor="middle">${done ? '✓' : Math.floor(r * 100) + '%'}</text>
+        </svg>
+        <div style="min-width:0">
+          <div class="goal-name" title="${name}">${name}</div>
+          <div class="goal-sub">${fmt(g.saved)} of ${fmt(g.target)}${done ? ' · reached! 🎉' : ` · ${fmt(g.target - g.saved)} to go`}</div>
+          <div class="goal-actions">
+            <button type="button" class="btn small primary" data-goal-add="${esc(g.id)}" data-key="gadd-${esc(g.id)}">+ Add money</button>
+            <button type="button" class="btn small icon ghost" data-goal-edit="${esc(g.id)}" data-key="gedit-${esc(g.id)}" aria-label="Edit ${name}" title="Edit">✎</button>
+            <button type="button" class="btn small icon ghost danger" data-goal-del="${esc(g.id)}" aria-label="Delete ${name}" title="Delete">🗑</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('') : '<p class="empty">No goals yet. Add one to start tracking your savings.</p>';
+    requestAnimationFrame(() => document.querySelectorAll('#goals .fill').forEach((c) => { c.style.strokeDashoffset = c.dataset.off; }));
+  }
+
+  function celebrate() {
+    if (reduceMotion) return;
+    const box = document.createElement('div');
+    box.className = 'confetti';
+    const colors = Object.values(CAT_COLORS);
+    for (let i = 0; i < 70; i++) {
+      const p = document.createElement('i');
+      p.style.left = Math.random() * 100 + 'vw';
+      p.style.background = colors[i % colors.length];
+      p.style.animationDelay = Math.random() * 0.5 + 's';
+      p.style.animationDuration = 1.4 + Math.random() * 1.2 + 's';
+      box.appendChild(p);
+    }
+    document.body.appendChild(box);
+    setTimeout(() => box.remove(), 3200);
+  }
+
+  const goalDialog = $('#goalDialog'), moneyDialog = $('#moneyDialog');
+  let goalEditing = null, goalMoney = null;
+
+  function openGoalDialog(g) {
+    goalEditing = g ? g.id : null;
+    $('#goalDialogTitle').textContent = g ? 'Edit goal' : 'New savings goal';
+    $('#gName').value = g ? g.name : '';
+    $('#gTarget').value = g ? g.target : '';
+    $('#gSaved').value = g ? g.saved : 0;
+    $('#goalError').textContent = '';
+    goalDialog.showModal();
+    $('#gName').focus();
+  }
+
+  $('#goalForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const name = $('#gName').value.trim();
+    const target = round2(Number($('#gTarget').value));
+    const saved = round2(Number($('#gSaved').value || 0));
+    if (!name) { $('#goalError').textContent = 'Give the goal a name.'; $('#gName').focus(); return; }
+    if (!(target > 0)) { $('#goalError').textContent = 'Target must be more than zero.'; $('#gTarget').focus(); return; }
+    if (!(saved >= 0)) { $('#goalError').textContent = 'Saved amount cannot be negative.'; $('#gSaved').focus(); return; }
+    const existing = state.goals.find((g) => g.id === goalEditing);
+    const wasDone = existing ? existing.saved >= existing.target : false;
+    if (existing) Object.assign(existing, { name, target, saved });
+    else state.goals.push({ id: uid(), name, target, saved });
+    save();
+    goalDialog.close();
+    renderGoals();
+    if (saved >= target && !wasDone) { celebrate(); toast(`🎉 “${name}” goal reached!`); }
+    else toast(existing ? 'Goal updated.' : 'Goal added.');
+  });
+
+  function openMoneyDialog(g) {
+    goalMoney = g.id;
+    $('#moneyTitle').textContent = g.name;
+    $('#mAmount').value = '';
+    $('#moneyError').textContent = '';
+    const left = Math.max(0, g.target - g.saved);
+    const quick = [500, 1000, 5000].filter((v) => v < left);
+    if (left > 0) quick.push(left);
+    $('#quickAmounts').innerHTML = quick.map((v) => `<button type="button" class="chip ghost" data-amt="${v}">${v === left ? 'Finish: ' : '+'}${fmt(v)}</button>`).join('');
+    moneyDialog.showModal();
+    $('#mAmount').focus();
+  }
+
+  $('#quickAmounts').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-amt]');
+    if (b) { $('#mAmount').value = b.dataset.amt; $('#mAmount').focus(); }
+  });
+
+  $('#moneyForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const g = state.goals.find((x) => x.id === goalMoney);
+    if (!g) { moneyDialog.close(); return; }
+    const amt = round2(Number($('#mAmount').value));
+    if (!(amt > 0)) { $('#moneyError').textContent = 'Enter an amount greater than zero.'; $('#mAmount').focus(); return; }
+    const withdraw = e.submitter && e.submitter.value === 'withdraw';
+    if (withdraw && amt > g.saved) { $('#moneyError').textContent = `You can withdraw at most ${fmt(g.saved)}.`; return; }
+    const wasDone = g.saved >= g.target;
+    const prev = g.saved;
+    g.saved = round2(g.saved + (withdraw ? -amt : amt));
+    save();
+    moneyDialog.close();
+    renderGoals();
+    if (!wasDone && g.saved >= g.target) { celebrate(); toast(`🎉 “${g.name}” goal reached!`); }
+    else toast(`${withdraw ? 'Withdrew' : 'Added'} ${fmt(amt)} ${withdraw ? 'from' : 'to'} “${g.name}”.`, 'Undo', () => { g.saved = prev; save(); renderGoals(); });
+  });
+
+  $('#goals').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const id = b.dataset.goalAdd || b.dataset.goalEdit || b.dataset.goalDel;
+    const i = state.goals.findIndex((g) => g.id === id);
+    if (i < 0) return;
+    const g = state.goals[i];
+    if (b.dataset.goalAdd) openMoneyDialog(g);
+    else if (b.dataset.goalEdit) openGoalDialog(g);
+    else {
+      state.goals.splice(i, 1);
+      save();
+      renderGoals();
+      toast(`Deleted goal “${g.name}”.`, 'Undo', () => { state.goals.splice(Math.min(i, state.goals.length), 0, g); save(); renderGoals(); }, 7000);
+    }
+  });
+  $('#addGoalBtn').addEventListener('click', () => openGoalDialog(null));
+
+  function fillCategoryFilter() {
+    const opts = ['<option value="">All categories</option>']
+      .concat('<optgroup label="Expenses">', EXPENSE_CATS.map((c) => `<option>${esc(c)}</option>`), '</optgroup>')
+      .concat('<optgroup label="Income">', INCOME_CATS.map((c) => `<option>${esc(c)}</option>`), '</optgroup>');
+    $('#catFilter').innerHTML = opts.join('');
+  }
+
+  // ---------- Toast ----------
+  let toastTimer;
+  function toast(msg, actionLabel, onAction, ms = 5000) {
+    const el = $('#toast'), btn = $('#toastAction');
+    $('#toastMsg').textContent = msg;
+    btn.hidden = !actionLabel;
+    btn.textContent = actionLabel || '';
+    btn.onclick = () => { hideToast(); if (onAction) onAction(); };
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, ms);
+  }
+  function hideToast() { $('#toast').classList.remove('show'); clearTimeout(toastTimer); }
+
+  // ---------- Transaction dialog ----------
+  const txDialog = $('#txDialog'), txForm = $('#txForm');
+
+  function setCategoryOptions(type, selected) {
+    const cats = type === 'income' ? INCOME_CATS : EXPENSE_CATS;
+    const list = selected && !cats.includes(selected) ? [...cats, selected] : cats;
+    $('#fCategory').innerHTML = list.map((c) => `<option${c === selected ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  }
+
+  function openTxDialog(tx, copy = false) {
+    editingId = tx && !copy ? tx.id : null;
+    $('#txDialogTitle').textContent = copy ? 'Repeat transaction' : tx ? 'Edit transaction' : 'Add transaction';
+    const type = tx ? tx.type : 'expense';
+    txForm.type.value = type;
+    setCategoryOptions(type, tx ? tx.category : null);
+    $('#fAmount').value = tx ? tx.amount : '';
+    // Default date: today if viewing the current month, else the 1st of the viewed month.
+    const now = new Date();
+    const defDate = view.y === now.getFullYear() && view.m === now.getMonth() ? toISO(now) : `${monthKey(view.y, view.m)}-01`;
+    $('#fDate').value = tx && !copy ? tx.date : defDate;
+    $('#fNote').value = tx ? tx.note || '' : '';
+    $('#txError').textContent = '';
+    // Suggest notes from past transactions (most recent first, no duplicates).
+    const seen = new Set();
+    $('#noteList').innerHTML = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date))
+      .filter((t) => t.note && !seen.has(t.note.toLowerCase()) && seen.add(t.note.toLowerCase()))
+      .slice(0, 60).map((t) => `<option value="${esc(t.note)}">${esc(t.category)} · ${fmt(t.amount)}</option>`).join('');
+    txDialog.showModal();
+    $('#fAmount').focus();
+  }
+
+  // Picking a past note fills in its type, category and (if empty) amount.
+  $('#fNote').addEventListener('change', () => {
+    if (editingId) return;
+    const note = $('#fNote').value.trim().toLowerCase();
+    if (!note) return;
+    const match = [...state.transactions].sort((a, b) => b.date.localeCompare(a.date)).find((t) => (t.note || '').toLowerCase() === note);
+    if (!match) return;
+    txForm.type.value = match.type;
+    setCategoryOptions(match.type, match.category);
+    if (!$('#fAmount').value) $('#fAmount').value = match.amount;
+  });
+
+  txForm.addEventListener('change', (e) => {
+    if (e.target.name === 'type') setCategoryOptions(e.target.value);
+  });
+
+  txForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const amount = round2(parseFloat($('#fAmount').value));
+    const date = $('#fDate').value;
+    const type = txForm.type.value;
+    const category = $('#fCategory').value;
+    const note = $('#fNote').value.trim();
+    if (!(amount > 0)) { $('#txError').textContent = 'Enter an amount greater than zero.'; $('#fAmount').focus(); return; }
+    if (!isISODate(date)) { $('#txError').textContent = 'Choose a valid date.'; $('#fDate').focus(); return; }
+
+    const [Y, M] = date.split('-').map(Number);
+    const before = type === 'expense' ? stats(Y, M - 1).byCat[category] || 0 : 0;
+
+    let savedId = editingId;
+    if (editingId) {
+      const t = state.transactions.find((x) => x.id === editingId);
+      if (t) Object.assign(t, { type, amount, category, date, note });
+    } else {
+      savedId = uid();
+      state.transactions.push({ id: savedId, type, amount, category, date, note });
+    }
+    save();
+    txDialog.close();
+    if (view.y !== Y || view.m !== M - 1) filter.day = null;
+    view.y = Y; view.m = M - 1; // jump to the month of the saved transaction
+    render();
+    const row = document.querySelector(`.tx[data-id="${CSS.escape(savedId)}"]`);
+    if (row) row.classList.add('flash');
+
+    // Budget alerts when crossing 80% / 100%
+    if (type === 'expense') {
+      const budget = Number(state.budgets[category]) || 0;
+      const after = stats(Y, M - 1).byCat[category] || 0;
+      if (budget > 0) {
+        if (after >= budget && before < budget) toast(`⚠ ${category} is now over budget (${fmt(after)} of ${fmt(budget)}).`);
+        else if (after >= budget * 0.8 && before < budget * 0.8) toast(`⚠ ${category} has used ${Math.round((after / budget) * 100)}% of its budget.`);
+        else toast(editingId ? 'Transaction updated.' : 'Transaction added.');
+      } else toast(editingId ? 'Transaction updated.' : 'Transaction added.');
+    } else toast(editingId ? 'Transaction updated.' : 'Transaction added.');
+    editingId = null;
+  });
+
+  // ---------- Delete with undo ----------
+  function deleteTx(id) {
+    const i = state.transactions.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    const [removed] = state.transactions.splice(i, 1);
+    save();
+    render();
+    toast(`Deleted “${removed.note || removed.category}”.`, 'Undo', () => {
+      state.transactions.splice(Math.min(i, state.transactions.length), 0, removed);
+      save();
+      render();
+    }, 7000);
+  }
+
+  $('#txList').addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.dataset.copy) {
+      const t = state.transactions.find((x) => x.id === btn.dataset.copy);
+      if (t) openTxDialog(t, true);
+    } else if (btn.dataset.edit) {
+      const t = state.transactions.find((x) => x.id === btn.dataset.edit);
+      if (t) openTxDialog(t);
+    } else if (btn.dataset.del) deleteTx(btn.dataset.del);
+  });
+
+  // ---------- Budgets dialog ----------
+  const budgetDialog = $('#budgetDialog');
+  $('#budgetBtn').addEventListener('click', () => {
+    $('#budgetFields').innerHTML = EXPENSE_CATS.map((c, i) =>
+      `<label for="b${i}">${esc(c)}</label><input id="b${i}" data-cat="${esc(c)}" type="number" min="0" step="100" inputmode="numeric" value="${Number(state.budgets[c]) || 0}">`
+    ).join('');
+    $('#budgetError').textContent = '';
+    budgetDialog.showModal();
+  });
+  $('#budgetForm').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const next = {};
+    for (const input of $('#budgetFields').querySelectorAll('input')) {
+      const v = input.value === '' ? 0 : Number(input.value);
+      if (!(v >= 0) || !isFinite(v)) { $('#budgetError').textContent = `Budget for ${input.dataset.cat} must be 0 or more.`; input.focus(); return; }
+      next[input.dataset.cat] = round2(v);
+    }
+    state.budgets = next;
+    save();
+    budgetDialog.close();
+    render();
+    toast('Budgets saved.');
+  });
+
+  document.querySelectorAll('dialog [data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
+  // Close a dialog when clicking its backdrop
+  document.querySelectorAll('dialog').forEach((d) => d.addEventListener('click', (e) => { if (e.target === d) d.close(); }));
+
+  // ---------- CSV ----------
+  function csvField(v) {
+    const s = String(v ?? '');
+    return /[",\n\r]/.test(s) || /^[=+\-@]/.test(s) ? `"${(/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""')}"` : s;
+  }
+
+  function exportCsv() {
+    const rows = [['date', 'type', 'category', 'amount', 'note']];
+    [...state.transactions].sort((a, b) => a.date.localeCompare(b.date))
+      .forEach((t) => rows.push([t.date, t.type, t.category, t.amount, t.note || '']));
+    const csv = rows.map((r) => r.map(csvField).join(',')).join('\r\n');
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `transactions-${toISO(new Date())}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`Exported ${state.transactions.length} transactions.`);
+  }
+
+  function parseCsv(text) {
+    const rows = [];
+    let row = [], field = '', inQ = false;
+    text = text.replace(/^﻿/, '');
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (inQ) {
+        if (c === '"') {
+          if (text[i + 1] === '"') { field += '"'; i++; } else inQ = false;
+        } else field += c;
+      } else if (c === '"') inQ = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); rows.push(row); row = []; field = '';
+      } else field += c;
+    }
+    if (field !== '' || row.length) { row.push(field); rows.push(row); }
+    return rows.filter((r) => r.some((f) => f.trim() !== ''));
+  }
+
+  function normaliseDate(s) {
+    s = s.trim();
+    if (isISODate(s)) return s;
+    const m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/); // DD/MM/YYYY (Indian format)
+    if (m) {
+      const iso = `${m[3]}-${pad(m[2])}-${pad(m[1])}`;
+      if (isISODate(iso) && Number(m[2]) <= 12) return iso;
+    }
+    return null;
+  }
+
+  function matchCategory(name, type) {
+    const cats = type === 'income' ? INCOME_CATS : EXPENSE_CATS;
+    const found = cats.find((c) => c.toLowerCase() === name.trim().toLowerCase());
+    return found || (type === 'income' ? 'Other income' : 'Other');
+  }
+
+  function importCsv(text) {
+    const rows = parseCsv(text);
+    if (rows.length < 2) { toast('That CSV has no data rows.'); return; }
+    const head = rows[0].map((h) => h.trim().toLowerCase());
+    const col = (name) => head.indexOf(name);
+    const iDate = col('date'), iAmt = col('amount'), iType = col('type'), iCat = col('category');
+    const iNote = col('note') >= 0 ? col('note') : col('description');
+    if (iDate < 0 || iAmt < 0) { toast('CSV needs at least "date" and "amount" columns.'); return; }
+
+    const key = (t) => [t.date, t.type, t.category, t.amount, t.note || ''].join('|');
+    const existing = new Set(state.transactions.map(key));
+    let added = 0, skipped = 0, dupes = 0;
+
+    for (const r of rows.slice(1)) {
+      const date = normaliseDate(r[iDate] || '');
+      let amount = parseFloat(String(r[iAmt] || '').replace(/[₹,\s]/g, ''));
+      let type = iType >= 0 ? String(r[iType] || '').trim().toLowerCase() : '';
+      if (type !== 'income' && type !== 'expense') type = 'expense'; // unknown or missing type: treat as expense
+      amount = round2(Math.abs(amount));
+      if (!date || !(amount > 0)) { skipped++; continue; }
+      const rawCat = iCat >= 0 ? String(r[iCat] || '') : '';
+      const category = matchCategory(rawCat, type);
+      let note = iNote >= 0 ? String(r[iNote] || '').trim().replace(/^'(?=[=+\-@])/, '') : '';
+      if (rawCat.trim() && category.toLowerCase() !== rawCat.trim().toLowerCase()) note = note ? `${note} (${rawCat.trim()})` : rawCat.trim();
+      const t = { id: uid(), type, category, amount, date, note };
+      if (existing.has(key(t))) { dupes++; continue; }
+      existing.add(key(t));
+      state.transactions.push(t);
+      added++;
+    }
+    save();
+    render();
+    const extra = [skipped && `${skipped} invalid`, dupes && `${dupes} duplicate`].filter(Boolean).join(', ');
+    toast(`Imported ${added} transaction${added === 1 ? '' : 's'}${extra ? ` (skipped ${extra})` : ''}.`, null, null, 7000);
+  }
+
+  $('#exportBtn').addEventListener('click', exportCsv);
+  $('#importBtn').addEventListener('click', () => $('#fileInput').click());
+  $('#fileInput').addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => importCsv(String(reader.result));
+    reader.onerror = () => toast('Could not read that file.');
+    reader.readAsText(file);
+    e.target.value = '';
+  });
+
+  // ---------- Navigation, filters, resize ----------
+  function shiftMonth(n) {
+    const d = new Date(view.y, view.m + n, 1);
+    view.y = d.getFullYear(); view.m = d.getMonth();
+    filter.day = null;
+    cursorDay = null;
+    hideCursor();
+    render();
+  }
+  $('#prevMonth').addEventListener('click', () => shiftMonth(-1));
+  $('#nextMonth').addEventListener('click', () => shiftMonth(1));
+  $('#addBtn').addEventListener('click', () => openTxDialog(null));
+  $('#search').addEventListener('input', (e) => { filter.q = e.target.value; renderTransactions(cur); });
+  $('#catFilter').addEventListener('change', (e) => { filter.cat = e.target.value; renderFiltered(); });
+  $('#sortBy').addEventListener('change', (e) => { filter.sort = e.target.value; renderTransactions(cur); });
+  $('#typeSeg').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    filter.type = b.dataset.type;
+    syncControls();
+    renderTransactions(cur);
+  });
+  $('#chips').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-clear]');
+    if (b) clearFilter(b.dataset.clear);
+  });
+  $('#meters').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-cat]');
+    if (b) toggleCategory(b.dataset.cat);
+  });
+  // Donut slices and legend: hover to preview, click to filter.
+  for (const sel of ['#donut', '#mixLegend']) {
+    const el = $(sel);
+    el.addEventListener('click', (e) => { const t = e.target.closest('[data-cat]'); if (t) toggleCategory(t.dataset.cat); });
+    el.addEventListener('mouseover', (e) => { const t = e.target.closest('[data-cat]'); hotCategory(t ? t.dataset.cat : null); });
+    el.addEventListener('mouseleave', () => hotCategory(null));
+    el.addEventListener('focusin', (e) => { const t = e.target.closest('[data-cat]'); if (t) hotCategory(t.dataset.cat); });
+    el.addEventListener('focusout', () => hotCategory(null));
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (document.querySelector('dialog[open]')) return;
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') {
+      if (e.key === 'Escape' && e.target.id === 'search') { clearFilter('q'); e.target.blur(); }
+      return;
+    }
+    if (e.ctrlKey || e.metaKey) return;
+    if ((e.key === 'n' || e.key === 'N') && !e.altKey) { e.preventDefault(); openTxDialog(null); }
+    else if (e.key === '/') { e.preventDefault(); $('#search').focus(); }
+    else if (e.key === 'Escape' && e.target.id !== 'chart' && (filter.cat || filter.day || filter.type || filter.q)) clearFilter('all');
+    else if (e.key === 'ArrowLeft' && e.altKey) shiftMonth(-1);
+    else if (e.key === 'ArrowRight' && e.altKey) shiftMonth(1);
+  });
+
+  let rafId = 0, lastWidth = 0;
+  new ResizeObserver((entries) => {
+    const w = Math.floor(entries[0].contentRect.width);
+    if (w === lastWidth) return;
+    lastWidth = w;
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(renderChart);
+  }).observe($('#chartBox'));
+
+  // Keep demo data saved so edits persist from the first visit.
+  try { if (!localStorage.getItem(STORE_KEY)) save(); } catch (e) { /* storage blocked */ }
+  // ---------- Theme toggle (dark by default) ----------
+  function syncThemeButton() {
+    const light = document.documentElement.dataset.theme === 'light';
+    const btn = $('#themeBtn');
+    btn.textContent = light ? '☾' : '☀';
+    btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+    btn.title = btn.getAttribute('aria-label');
+  }
+  $('#themeBtn').addEventListener('click', () => {
+    const root = document.documentElement;
+    if (root.dataset.theme === 'light') delete root.dataset.theme; else root.dataset.theme = 'light';
+    try { localStorage.setItem('finance-theme', root.dataset.theme || 'dark'); } catch (e) { /* storage blocked */ }
+    syncThemeButton();
+  });
+  syncThemeButton();
+
+  fillCategoryFilter();
+  render();
+})();
+</script>
+</body>
+</html>
